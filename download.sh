@@ -63,17 +63,21 @@ for spec in $WANT; do
   fsize="${rest%%|*}"
   fsha="${rest##*|}"
   echo "== $fname ($((fsize / 1000000000)) GB)"
-  curl -L --fail --retry 3 -o "$fname" "$BASE/$fname"
-  actual_size="$(wc -c < "$fname" | tr -d " ")"
+  tmp="$fname.part.$$"
+  trap 'rm -f "$tmp"' EXIT
+  curl -L --fail --retry 3 -o "$tmp" "$BASE/$fname"
+  actual_size="$(wc -c < "$tmp" | tr -d " ")"
   if [ "$actual_size" != "$fsize" ]; then
     echo "SIZE MISMATCH for $fname: expected $fsize, got $actual_size" >&2
-    rm -f "$fname"; exit 1
+    rm -f "$tmp"; exit 1
   fi
-  actual_sha="$(sha256sum "$fname" | cut -d" " -f1)"
+  actual_sha="$(sha256sum "$tmp" | cut -d" " -f1)"
   if [ "$actual_sha" != "$fsha" ]; then
     echo "SHA256 MISMATCH for $fname: expected $fsha, got $actual_sha" >&2
-    rm -f "$fname"; exit 1
+    rm -f "$tmp"; exit 1
   fi
+  mv -f "$tmp" "$fname"
+  trap - EXIT
   echo "OK $fname (size + sha256 verified)"
 done
 echo "All files downloaded and verified."
